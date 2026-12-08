@@ -1,0 +1,8 @@
+{
+  "name": "教會營會動態時刻表",
+  "description": "即時同步的教會營會流程看板與控台系統，支援多日課表、倒數計時、大螢幕投影模式與多人雲端即時同步。",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

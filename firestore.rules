@@ -1,0 +1,167 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'yuenun63@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['uid', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'role', 'createdAt'])
+        && isValidId(data.uid)
+        && data.role == 'admin'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCamp(data) {
+      return data.keys().hasAll([
+          'campTitle', 'campDate', 'ownerId',
+          'currentDayIndex', 'currentSessionIndex',
+          'isRealTimeSync', 'isPaused', 'pausedRemainingSec', 'timerAnchorAtMs',
+          'days', 'teamGroups', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'campTitle', 'campDate', 'ownerId',
+          'currentDayIndex', 'currentSessionIndex',
+          'isRealTimeSync', 'isPaused', 'pausedRemainingSec', 'timerAnchorAtMs',
+          'days', 'teamGroups', 'createdAt', 'updatedAt'
+        ])
+        && data.campTitle is string
+        && data.campTitle.size() >= 1
+        && data.campTitle.size() <= 120
+        && data.campDate is string
+        && data.campDate.size() == 10
+        && data.campDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && isValidId(data.ownerId)
+        && data.currentDayIndex is int
+        && data.currentDayIndex >= 0
+        && data.currentDayIndex < 14
+        && data.currentSessionIndex is int
+        && data.currentSessionIndex >= 0
+        && data.currentSessionIndex < 40
+        && data.isRealTimeSync is bool
+        && data.isPaused is bool
+        && data.pausedRemainingSec is int
+        && data.pausedRemainingSec >= 0
+        && data.pausedRemainingSec <= 86400
+        && data.timerAnchorAtMs is int
+        && data.timerAnchorAtMs >= 0
+        && data.days is list
+        && data.days.size() >= 1
+        && data.days.size() <= 14
+        && data.days[0] is map
+        && data.days[0].keys().hasAll(['name', 'sessions'])
+        && data.days[0].keys().hasOnly(['name', 'sessions'])
+        && data.days[0].name is string
+        && data.days[0].name.size() >= 1
+        && data.days[0].name.size() <= 60
+        && data.days[0].sessions is list
+        && data.days[0].sessions.size() <= 40
+        && (
+          data.days[0].sessions.size() == 0 || (
+            data.days[0].sessions[0] is map
+            && data.days[0].sessions[0].keys().hasAll(['start', 'end', 'title', 'category', 'location', 'lead', 'note'])
+            && data.days[0].sessions[0].keys().hasOnly(['start', 'end', 'title', 'category', 'location', 'lead', 'note'])
+            && data.days[0].sessions[0].start is string && data.days[0].sessions[0].start.size() <= 10
+            && data.days[0].sessions[0].end is string && data.days[0].sessions[0].end.size() <= 10
+            && data.days[0].sessions[0].title is string && data.days[0].sessions[0].title.size() <= 120
+            && data.days[0].sessions[0].category is string && data.days[0].sessions[0].category.size() <= 40
+            && data.days[0].sessions[0].location is string && data.days[0].sessions[0].location.size() <= 80
+            && data.days[0].sessions[0].lead is string && data.days[0].sessions[0].lead.size() <= 80
+            && data.days[0].sessions[0].note is string && data.days[0].sessions[0].note.size() <= 500
+          )
+        )
+        && data.teamGroups is list
+        && data.teamGroups.size() <= 20
+        && (
+          data.teamGroups.size() == 0 || (
+            data.teamGroups[0] is map
+            && data.teamGroups[0].keys().hasAll(['teamName', 'leaders'])
+            && data.teamGroups[0].keys().hasOnly(['teamName', 'leaders'])
+            && data.teamGroups[0].teamName is string && data.teamGroups[0].teamName.size() <= 40
+            && data.teamGroups[0].leaders is string && data.teamGroups[0].leaders.size() <= 120
+          )
+        )
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isAdmin()
+        && isValidAdmin(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /camps/{campId} {
+      // Public single-document read by exact campId so attendees and projectors can sync live without login.
+      allow get: if isValidId(campId);
+      // Only signed-in owners or admins can list camp documents.
+      allow list: if isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(campId)
+        && isValidCamp(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(campId)
+        && isValidCamp(incoming())
+        && (isAdmin() || existing().ownerId == request.auth.uid)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'currentDayIndex', 'currentSessionIndex', 'isRealTimeSync',
+            'isPaused', 'pausedRemainingSec', 'timerAnchorAtMs', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'campTitle', 'campDate', 'days', 'teamGroups',
+            'currentDayIndex', 'currentSessionIndex', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(campId)
+        && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+  }
+}

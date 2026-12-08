@@ -1,0 +1,107 @@
+{
+  "entities": {
+    "Admin": {
+      "title": "Admin",
+      "description": "Authorized camp console administrator record.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "role", "createdAt"]
+    },
+    "CampSchedule": {
+      "title": "CampSchedule",
+      "description": "Live church camp schedule with days, sessions, team groupings, and synchronized live control state.",
+      "type": "object",
+      "properties": {
+        "campTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "campDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "currentDayIndex": {
+          "type": "integer"
+        },
+        "currentSessionIndex": {
+          "type": "integer"
+        },
+        "isRealTimeSync": {
+          "type": "boolean"
+        },
+        "isPaused": {
+          "type": "boolean"
+        },
+        "pausedRemainingSec": {
+          "type": "integer"
+        },
+        "timerAnchorAtMs": {
+          "type": "integer"
+        },
+        "days": {
+          "type": "array",
+          "description": "Up to 14 camp days, each containing up to 40 sessions."
+        },
+        "teamGroups": {
+          "type": "array",
+          "description": "Up to 20 team leader groups."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "campTitle",
+        "campDate",
+        "ownerId",
+        "currentDayIndex",
+        "currentSessionIndex",
+        "isRealTimeSync",
+        "isPaused",
+        "pausedRemainingSec",
+        "timerAnchorAtMs",
+        "days",
+        "teamGroups",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Admin role markers keyed by Firebase Auth UID."
+    },
+    "/camps/{campId}": {
+      "schema": { "$ref": "#/entities/CampSchedule" },
+      "description": "Publicly readable single-document live camp schedule synced by verified camp owners and admins."
+    }
+  }
+}

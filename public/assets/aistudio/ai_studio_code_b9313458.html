@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>教會營會動態時刻表 | Camp Live Schedule</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    body {
+      font-family: 'Inter', 'Noto Sans TC', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 15% 15%, #1e293b 0%, #0f172a 48%, #090d16 100%);
+      min-height: 100vh;
+    }
+
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); opacity: 0.85; }
+      70% { transform: scale(1.65); opacity: 0; }
+      100% { transform: scale(1.65); opacity: 0; }
+    }
+    .live-ring {
+      animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+
+    @keyframes slide-up-fade {
+      0% { opacity: 0; transform: translateY(14px) scale(0.99); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .animate-session-enter {
+      animation: slide-up-fade 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes shimmer-move {
+      0% { background-position: -200% 0; }
+      100% { background-position: 200% 0; }
+    }
+    .progress-shimmer {
+      background: linear-gradient(90deg, #f59e0b 0%, #fbbf24 35%, #fde68a 50%, #fbbf24 65%, #f59e0b 100%);
+      background-size: 200% 100%;
+      animation: shimmer-move 2.8s linear infinite;
+    }
+
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.68);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.5); }
+
+    body.projection-mode .hide-in-projection {
+      display: none !important;
+    }
+    body.projection-mode #stageColumn {
+      grid-column: span 12 / span 12;
+    }
+    body.viewer-mode .editor-only {
+      display: none !important;
+    }
+    body.editor-mode .viewer-only {
+      display: none !important;
+    }
+  </style>
+</head>
+<body class="viewer-mode text-slate-100 antialiased selection:bg-amber-500/30 selection:text-amber-200">
+  <div id="app" class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 flex flex-col gap-6">
+    <!-- Top Header -->
+    <header class="glass-panel rounded-2xl px-4 sm:px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div class="flex items-center gap-3.5 min-w-0">
+        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-slate-950 shadow-lg shadow-amber-500/20 shrink-0">
+          <i data-lucide="flame" class="w-6 h-6"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 id="campTitleDisplay" class="text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-white truncate">節制 週末營流程</h1>
+            <span id="campDateBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs sm:text-sm font-semibold bg-sky-500/15 text-sky-300 border border-sky-400/30">
+              <i data-lucide="calendar" class="w-3.5 h-3.5"></i>
+              <span id="campDateText">預訂日期：--/--/--</span>
+            </span>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              <span class="relative flex h-2 w-2">
+                <span class="live-ring absolute inline-flex h-full w-full rounded-full bg-emerald-400"></span>
+                <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-400"></span>
+              </span>
+              即時同步中
+            </span>
+          </div>
+          <p id="headerSubtitle" class="text-xs sm:text-sm text-slate-400 mt-0.5">營會即時看板（觀看模式）· 流程與倒數自動同步</p>
+        </div>
+      </div>
+
+      <div class="flex items-center flex-wrap gap-2 sm:gap-2.5">
+        <div class="px-3.5 py-2 rounded-xl bg-slate-900/80 border border-slate-700/60 flex items-center gap-2">
+          <i data-lucide="clock" class="w-4 h-4 text-amber-400"></i>
+          <span id="liveClock" class="font-mono text-base sm:text-xl font-bold text-slate-100 tabular-nums">--:--:--</span>
+        </div>
+
+        <button id="notifyToggleBtn" type="button" title="開啟活動通知提醒" class="px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-sky-400/40 text-sky-300 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition">
+          <i id="notifyIcon" data-lucide="bell" class="w-4 h-4 text-sky-400"></i>
+          <span id="notifyLabel">活動通知開</span>
+        </button>
+
+        <button id="soundToggleBtn" type="button" title="切換流程提示音" class="px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/60 text-slate-200 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition">
+          <i id="soundIcon" data-lucide="volume-2" class="w-4 h-4 text-amber-400"></i>
+          <span class="hidden sm:inline" id="soundLabel">提示音開</span>
+        </button>
+
+        <button id="projectionBtn" type="button" title="切換大螢幕投影模式 (F)" class="hide-in-projection px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/60 text-slate-200 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition">
+          <i data-lucide="maximize-2" class="w-4 h-4 text-sky-400"></i>
+          <span class="hidden sm:inline">投影模式</span>
+        </button>
+        <button id="exitProjectionBtn" type="button" class="hidden px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-semibold items-center gap-1.5 transition">
+          <i data-lucide="minimize-2" class="w-4 h-4"></i>
+          <span>離開投影</span>
+        </button>
+
+        <button id="openLoginBtn" type="button" class="viewer-only hide-in-projection px-3.5 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-amber-400/40 text-amber-300 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+          <i data-lucide="lock" class="w-4 h-4"></i>
+          <span>控台 / 編輯登入</span>
+        </button>
+
+        <button id="copyViewerLinkBtn" type="button" title="複製純觀看模式連結給學員" class="editor-only hide-in-projection px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/60 text-slate-200 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition">
+          <i data-lucide="share-2" class="w-4 h-4 text-emerald-400"></i>
+          <span class="hidden sm:inline">觀看連結</span>
+        </button>
+
+        <button id="quickAddSessionBtn" type="button" class="editor-only hide-in-projection px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-md shadow-emerald-500/20 transition">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>新增流程</span>
+        </button>
+
+        <button id="openEditorBtn" type="button" class="editor-only hide-in-projection px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-md shadow-amber-500/20 transition">
+          <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+          <span>編輯時刻表</span>
+        </button>
+
+        <button id="lockViewerBtn" type="button" title="切換回純觀看模式" class="editor-only hide-in-projection px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-rose-300 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition">
+          <i data-lucide="eye" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">鎖定為觀看</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Day Selector & Auto-Sync Bar -->
+    <div class="hide-in-projection flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div id="dayTabs" class="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0"></div>
+
+      <div class="editor-only flex items-center gap-2.5 flex-wrap self-start sm:self-auto">
+        <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl glass-panel cursor-pointer select-none text-xs sm:text-sm text-slate-300">
+          <input id="realTimeSyncToggle" type="checkbox" checked class="accent-amber-500 w-4 h-4 rounded cursor-pointer" />
+          <span>依現在時間自動對時</span>
+        </label>
+        <button id="syncNowBtn" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-xs sm:text-sm text-emerald-300 font-medium flex items-center gap-1.5 transition">
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+          <span>同步現在時間</span>
+        </button>
+        <button id="resetTimerBtn" type="button" class="px-3 py-1.5 rounded-xl glass-panel hover:bg-slate-800 text-xs sm:text-sm text-slate-300 flex items-center gap-1.5 transition">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          <span>重設本段計時</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Stage Grid -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <!-- Left / Top: Active Live Card + Next Preview -->
+      <section id="stageColumn" class="lg:col-span-7 flex flex-col gap-5">
+        <div id="currentCard" class="glass-panel rounded-3xl p-7 sm:p-10 relative overflow-hidden border border-amber-400/25 shadow-2xl shadow-black/40">
+          <div class="absolute -right-16 -top-16 w-56 h-56 bg-amber-500/10 rounded-full blur-3xl pointer-events-none"></div>
+          <div class="absolute -left-16 -bottom-16 w-56 h-56 bg-sky-500/10 rounded-full blur-3xl pointer-events-none"></div>
+
+          <div class="relative z-10 flex flex-col gap-5">
+            <div class="flex items-center justify-between gap-3 flex-wrap">
+              <div class="flex items-center gap-2.5">
+                <span id="liveStatusBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-400/40">
+                  <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                  <span id="liveStatusText">目前進行中</span>
+                </span>
+                <span id="currentCategoryBadge" class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">敬拜</span>
+              </div>
+              <span id="currentStepCounter" class="text-xs sm:text-sm font-mono text-slate-400">流程 1 / 8</span>
+            </div>
+
+            <div id="currentSessionBody" class="animate-session-enter space-y-3">
+              <div class="flex items-baseline gap-3 flex-wrap">
+                <span id="currentTimeRange" class="font-mono text-xl sm:text-2xl lg:text-3xl font-bold text-amber-300">09:00 - 09:45</span>
+                <span id="currentDurationLabel" class="text-sm sm:text-base text-slate-400">(45 分鐘)</span>
+              </div>
+              <h2 id="currentTitle" class="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-tight">
+                營會報到與相見歡
+              </h2>
+              <p id="currentNote" class="text-base sm:text-lg lg:text-xl text-slate-200 leading-relaxed max-w-3xl">
+                領取營會手冊與名牌，小隊輔引導破冰認識彼此。
+              </p>
+
+              <div class="flex flex-wrap items-center gap-3 pt-1">
+                <div class="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-slate-900/70 border border-slate-700/60 text-base sm:text-lg font-medium text-slate-100">
+                  <i data-lucide="map-pin" class="w-4 h-4 text-rose-400"></i>
+                  <span id="currentLocation">一樓大廳</span>
+                </div>
+                <div class="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-slate-900/70 border border-slate-700/60 text-base sm:text-lg font-medium text-slate-100">
+                  <i data-lucide="user-check" class="w-4 h-4 text-sky-400"></i>
+                  <span id="currentLead">行政組 / 小隊輔</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="pt-3 border-t border-slate-700/50 space-y-3">
+              <div class="flex items-end justify-between gap-4 flex-wrap">
+                <div>
+                  <span id="countdownLabel" class="text-sm sm:text-base font-medium uppercase tracking-wider text-slate-300 block mb-1.5">本階段剩餘時間</span>
+                  <div class="flex items-center gap-3">
+                    <span id="countdownDisplay" class="font-mono text-5xl sm:text-6xl lg:text-7xl font-extrabold text-white tabular-nums tracking-tight">45:00</span>
+                    <button id="pauseTimerBtn" type="button" class="editor-only px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600/60 text-xs font-medium text-slate-200 flex items-center gap-1 transition">
+                      <i id="pauseIcon" data-lucide="pause" class="w-3.5 h-3.5"></i>
+                      <span id="pauseLabel">暫停</span>
+                    </button>
+                  </div>
+                </div>
+                <div class="text-right">
+                  <span class="text-xs text-slate-400 block mb-1">流程進度</span>
+                  <span id="progressPercent" class="font-mono text-2xl sm:text-3xl font-extrabold text-amber-300 tabular-nums">0%</span>
+                </div>
+              </div>
+
+              <div class="w-full h-5 rounded-full bg-slate-900/90 border border-slate-700/60 overflow-hidden p-0.5">
+                <div id="progressBar" class="h-full rounded-full progress-shimmer transition-all duration-500 ease-out" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div class="editor-only pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <button id="prevSessionBtn" type="button" class="px-4 py-3.5 rounded-2xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-sm sm:text-base flex items-center justify-center gap-2 transition active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none">
+                <i data-lucide="chevron-left" class="w-5 h-5"></i>
+                <span>上一個流程</span>
+              </button>
+
+              <button id="nextSessionBtn" type="button" class="flex-1 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold text-base sm:text-lg flex items-center justify-center gap-2.5 shadow-lg shadow-amber-500/25 transition active:scale-[0.98]">
+                <span id="nextBtnText">切換到下一個流程</span>
+                <i data-lucide="arrow-right" class="w-5 h-5"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Up Next Card -->
+        <div id="upNextCard" class="glass-panel rounded-2xl p-5 flex items-center justify-between gap-4 border border-slate-700/60">
+          <div class="flex items-center gap-4 min-w-0">
+            <div class="w-12 h-12 rounded-2xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center text-sky-300 shrink-0">
+              <i data-lucide="fast-forward" class="w-5 h-5"></i>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="text-xs sm:text-sm font-bold uppercase tracking-wider text-sky-300">即將開始 · UP NEXT</span>
+                <span id="nextTimeRange" class="font-mono text-sm sm:text-base font-semibold text-slate-300">09:45 - 10:30</span>
+              </div>
+              <h3 id="nextTitle" class="text-xl sm:text-2xl font-bold text-white truncate mt-0.5">開幕敬拜與異象分享</h3>
+              <p id="nextMeta" class="text-sm sm:text-base text-slate-300 truncate">主堂 · 敬拜團 / 營長</p>
+            </div>
+          </div>
+          <button id="quickJumpNextBtn" type="button" class="editor-only shrink-0 px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-400/30 text-xs sm:text-sm font-semibold transition">
+            立即切換
+          </button>
+        </div>
+      </section>
+
+      <!-- Right: Full Day Interactive Timeline -->
+      <aside id="timelineColumn" class="hide-in-projection lg:col-span-5 glass-panel rounded-3xl p-5 sm:p-7 flex flex-col gap-4 max-h-[840px]">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h3 id="timelineHeading" class="text-lg sm:text-xl font-bold text-white">第一天完整流程</h3>
+            <p id="timelineSubtext" class="text-xs text-slate-400">營會當日完整時程一覽（點擊可查看）</p>
+          </div>
+          <span id="daySummaryBadge" class="px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-medium text-slate-300 border border-slate-700">8 個時段</span>
+        </div>
+
+        <div id="timelineList" class="overflow-y-auto pr-1 space-y-2.5 flex-1"></div>
+
+        <div class="pt-3 border-t border-slate-800/80 text-xs text-slate-300 space-y-1.5">
+          <div class="font-semibold text-amber-300 flex items-center gap-1.5">
+            <i data-lucide="users" class="w-3.5 h-3.5"></i>
+            <span>闖關帶隊老師分組</span>
+          </div>
+          <div class="grid grid-cols-1 gap-1 text-slate-300">
+            <div><span class="text-slate-400">第一隊：</span>曉菁老師、哲于</div>
+            <div><span class="text-slate-400">第二隊：</span>宇涵老師、弘昌</div>
+            <div><span class="text-slate-400">第三隊：</span>主恩、錫安、宇樂</div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Login Modal -->
+  <div id="loginModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="glass-panel bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-sm p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-white flex items-center gap-2">
+          <i data-lucide="key" class="w-5 h-5 text-amber-400"></i>
+          管理員登入
+        </h3>
+        <button id="closeLoginBtn" class="text-slate-400 hover:text-white">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-400">請輸入管理 PIN 碼以切換至編輯/控台模式（預設：1234）</p>
+      <input id="loginPinInput" type="password" maxlength="12" placeholder="請輸入 PIN 碼" class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-center tracking-widest text-lg focus:outline-none focus:border-amber-400" />
+      <div id="loginErrorMsg" class="text-rose-400 text-xs hidden text-center">PIN 碼錯誤，請再試一次</div>
+      <button id="submitLoginBtn" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold transition">驗證登入</button>
+    </div>
+  </div>
+
+  <!-- Schedule Editor Modal -->
+  <div id="editorModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="glass-panel bg-slate-900/95 border border-slate-700 rounded-3xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between gap-4">
+        <div>
+          <h2 class="text-lg font-bold text-white flex items-center gap-2">
+            <i data-lucide="calendar-cog" class="w-5 h-5 text-amber-400"></i>
+            編輯營會時刻表
+          </h2>
+          <p class="text-xs text-slate-400">修改後會自動儲存於瀏覽器並即時更新看板</p>
+        </div>
+        <button id="closeEditorBtn" type="button" class="p-2 rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-6 flex-1">
+        <!-- 基本設定 -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="space-y-1.5">
+            <label for="editCampTitle" class="text-xs font-semibold text-slate-300">營會名稱</label>
+            <input id="editCampTitle" type="text" class="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm focus:outline-none focus:border-amber-400" />
+          </div>
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between">
+              <label for="editCampDate" class="text-xs font-semibold text-slate-300">營會預訂日期</label>
+              <button id="setTodayDateBtn" type="button" class="text-[11px] text-amber-400 hover:text-amber-300 underline">設為今天</button>
+            </div>
+            <input id="editCampDate" type="date" class="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-mono focus:outline-none focus:border-amber-400" />
+          </div>
+          <div class="space-y-1.5">
+            <label for="editPinCode" class="text-xs font-semibold text-slate-300">管理員 PIN 碼</label>
+            <input id="editPinCode" type="text" class="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-mono focus:outline-none focus:border-amber-400" />
+          </div>
+        </div>
+
+        <!-- 天數切換與管理 -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-semibold text-slate-300 uppercase tracking-wider">天數時程表管理</label>
+            <button id="editorAddDayBtn" type="button" class="text-xs text-sky-400 hover:text-sky-300 font-semibold flex items-center gap-1">
+              <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> 新增天數 (Day)
+            </button>
+          </div>
+          <div id="editorDayTabs" class="flex items-center gap-2 overflow-x-auto pb-1"></div>
+        </div>
+
+        <!-- 流程編輯列表 -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-slate-400">當天行程節點</span>
+            <button id="editorAddSessionRowBtn" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-medium flex items-center gap-1 hover:bg-emerald-500/30 transition">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i> 加入新環節
+            </button>
+          </div>
+          <div id="editorSessionList" class="space-y-3"></div>
+        </div>
+      </div>
+
+      <div class="px-6 py-4 border-t border-slate-800 bg-slate-950/60 flex items-center justify-between">
+        <button id="editorResetDefaultBtn" type="button" class="text-xs text-rose-400 hover:underline">還原預設資料</button>
+        <div class="flex items-center gap-2">
+          <button id="cancelEditorBtn" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs sm:text-sm font-medium transition">取消</button>
+          <button id="saveEditorBtn" type="button" class="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold transition">儲存時刻表</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 預設資料
+    const DEFAULT_DATA = {
+      campTitle: "節制 週末營流程",
+      campDate: new Date().toISOString().split('T')[0],
+      pinCode: "1234",
+      days: [
+        {
+          name: "Day 1 (週六)",
+          sessions: [
+            { start: "09:00", end: "09:45", title: "營會報到與相見歡", category: "報到", location: "一樓大廳", lead: "行政組 / 小隊輔", note: "領取營會手冊與名牌，小隊輔引導破冰認識彼此。" },
+            { start: "09:45", end: "10:30", title: "開幕敬拜與異象分享", category: "敬拜", location: "主堂", lead: "敬拜團 / 營長", note: "詩歌讚美，由營長分享本屆營會主題「節制」的屬靈意義。" },
+            { start: "10:30", end: "12:00", title: "主題信息（一）：心靈的剎車系統", category: "信息", location: "主堂", lead: "主任牧師", note: "學習在面對情緒與誘惑時，如何靠著真理設立健康界線。" },
+            { start: "12:00", end: "13:30", title: "午餐與午休交誼", category: "用餐", location: "副堂 / 餐廳", lead: "生活組", note: "享用美味午餐，小組彼此分享生活與上午心得。" },
+            { start: "13:30", end: "15:30", title: "大地闖關遊戲：突破重圍", category: "活動", location: "戶外廣場", lead: "活動組", note: "透過戶外團隊闖關體驗，實踐溝通、合作與自我控制。" },
+            { start: "15:30", end: "16:00", title: "下午茶點心與小歇", category: "休息", location: "交誼廳", lead: "總務組", note: "補充能量，提供水果與特製點心。" },
+            { start: "16:00", end: "17:30", title: "分組工作坊：生活節制大作戰", category: "工作坊", location: "各分組教室", lead: "各組輔導", note: "探討手機使用、金錢管理、時間規劃等切身主題。" },
+            { start: "17:30", end: "19:00", title: "晚餐時光", category: "用餐", location: "餐廳", lead: "生活組", note: "各小隊聚餐、休息交誼。" }
+          ]
+        },
+        {
+          name: "Day 2 (週日)",
+          sessions: [
+            { start: "08:30", end: "09:15", title: "晨光靈修與早禱", category: "靈修", location: "副堂", lead: "輔導組", note: "以安靜默想開始新的一天，領受當天神的話語。" },
+            { start: "09:15", end: "10:30", title: "主題信息（二）：自由的真諦", category: "信息", location: "主堂", lead: "特邀講員", note: "真節制帶來真自由，立志在生活中過得勝生活。" },
+            { start: "10:30", end: "12:00", title: "主日聯合崇拜與差遣祝福", category: "敬拜", location: "主堂", lead: "教牧團隊", note: "獻詩、感恩見證與差遣禮。" },
+            { start: "12:00", end: "13:30", title: "愛宴聚餐與大合照", category: "用餐", location: "大廳", lead: "全體工作人員", note: "營會圓滿結營，合照留念。" }
+          ]
+        }
+      ]
+    };
+
+    // 狀態管理
+    let state = {
+      ...DEFAULT_DATA,
+      currentDayIndex: 0,
+      currentSessionIndex: 0,
+      isRealTimeSync: true,
+      isSoundEnabled: true,
+      isNotifyEnabled: false,
+      isPaused: false,
+      isProjection: false,
+      isEditor: false,
+      remainingSeconds: 0
+    };
+
+    // 音效合成器 (Web Audio API)
+    function playBeep(freq = 600, duration = 0.25) {
+      if (!state.isSoundEnabled) return;
+      try {
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {
+        console.warn("音效播放失敗", e);
+      }
+    }
+
+    // 本地快取載入與儲存
+    function loadState() {
+      const saved = localStorage.getItem('camp_schedule_data');
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          state.campTitle = parsed.campTitle || state.campTitle;
+          state.campDate = parsed.campDate || state.campDate;
+          state.pinCode = parsed.pinCode || state.pinCode;
+          state.days = parsed.days || state.days;
+        } catch (e) {}
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem('camp_schedule_data', JSON.stringify({
+        campTitle: state.campTitle,
+        campDate: state.campDate,
+        pinCode: state.pinCode,
+        days: state.days
+      }));
+    }
+
+    // 計算分鐘長度
+    function timeToMinutes(timeStr) {
+      if (!timeStr) return 0;
+      const [h, m] = timeStr.split(':').map(Number);
+      return h * 60 + m;
+    }
+
+    function getCurrentTimeMinutes() {
+      const now = new Date();
+      return now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+    }
+
+    // 自動時間同步
+    function syncToCurrentTime() {
+      const currentDay = state.days[state.currentDayIndex];
+      if (!currentDay || !currentDay.sessions.length) return;
+
+      const nowMins = getCurrentTimeMinutes();
+      let foundIndex = -1;
+
+      for (let i = 0; i < currentDay.sessions.length; i++) {
+        const s = currentDay.sessions[i];
+        const start = timeToMinutes(s.start);
+        const end = timeToMinutes(s.end);
+        if (nowMins >= start && nowMins < end) {
+          foundIndex = i;
+          break;
+        }
+      }
+
+      if (foundIndex === -1) {
+        if (nowMins < timeToMinutes(currentDay.sessions[0].start)) {
+          foundIndex = 0;
+        } else {
+          foundIndex = currentDay.sessions.length - 1;
+        }
+      }
+
+      state.currentSessionIndex = foundIndex;
+      renderCurrentSession();
+    }
+
+    // 渲染天數 Tabs
+    function renderDayTabs() {
+      const dayTabsContainer = document.getElementById('dayTabs');
+      dayTabsContainer.innerHTML = '';
+      state.days.forEach((day, index) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `px-4 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap ${
+          index === state.currentDayIndex
+            ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+            : 'glass-panel text-slate-300 hover:bg-slate-800'
+        }`;
+        btn.textContent = day.name;
+        btn.onclick = () => {
+          state.currentDayIndex = index;
+          state.currentSessionIndex = 0;
+          renderDayTabs();
+          renderCurrentSession();
+          renderTimeline();
+        };
+        dayTabsContainer.appendChild(btn);
+      });
+    }
+
+    // 渲染目前流程卡片與即將開始
+    function renderCurrentSession() {
+      const currentDay = state.days[state.currentDayIndex];
+      const session = currentDay?.sessions[state.currentSessionIndex];
+
+      document.getElementById('campTitleDisplay').textContent = state.campTitle;
+      document.getElementById('campDateText').textContent = `預訂日期：${state.campDate || '--/--/--'}`;
+
+      if (!session) {
+        document.getElementById('currentTitle').textContent = '本日無更多流程';
+        document.getElementById('currentTimeRange').textContent = '--:--';
+        document.getElementById('currentDurationLabel').textContent = '';
+        document.getElementById('currentNote').textContent = '所有安排均已圓滿結束。';
+        document.getElementById('currentLocation').textContent = '無';
+        document.getElementById('currentLead').textContent = '無';
+        document.getElementById('countdownDisplay').textContent = '00:00';
+        document.getElementById('progressPercent').textContent = '100%';
+        document.getElementById('progressBar').style.width = '100%';
+        document.getElementById('upNextCard').classList.add('hidden');
+        return;
+      }
+
+      const totalMinutes = timeToMinutes(session.end) - timeToMinutes(session.start);
+      document.getElementById('currentTimeRange').textContent = `${session.start} - ${session.end}`;
+      document.getElementById('currentDurationLabel').textContent = `(${totalMinutes} 分鐘)`;
+      document.getElementById('currentTitle').textContent = session.title;
+      document.getElementById('currentNote').textContent = session.note || '暫無備註資訊。';
+      document.getElementById('currentLocation').textContent = session.location || '營地主會場';
+      document.getElementById('currentLead').textContent = session.lead || '輔導同工';
+      document.getElementById('currentCategoryBadge').textContent = session.category || '活動';
+      document.getElementById('currentStepCounter').textContent = `流程 ${state.currentSessionIndex + 1} / ${currentDay.sessions.length}`;
+
+      // 上一個 / 下一個 按鈕狀態
+      const prevBtn = document.getElementById('prevSessionBtn');
+      const nextBtn = document.getElementById('nextSessionBtn');
+      const nextBtnText = document.getElementById('nextBtnText');
+
+      prevBtn.disabled = state.currentSessionIndex === 0;
+      if (state.currentSessionIndex >= currentDay.sessions.length - 1) {
+        nextBtnText.textContent = '結束本日流程';
+      } else {
+        nextBtnText.textContent = '切換到下一個流程';
+      }
+
+      // 下一個流程預覽 (Up Next)
+      const nextSession = currentDay.sessions[state.currentSessionIndex + 1];
+      const upNextCard = document.getElementById('upNextCard');
+      if (nextSession) {
+        upNextCard.classList.remove('hidden');
+        document.getElementById('nextTimeRange').textContent = `${nextSession.start} - ${nextSession.end}`;
+        document.getElementById('nextTitle').textContent = nextSession.title;
+        document.getElementById('nextMeta').textContent = `${nextSession.location} · ${nextSession.lead}`;
+      } else {
+        upNextCard.classList.add('hidden');
+      }
+
+      renderTimeline();
+    }
+
+    // 渲染右側時間軸列表
+    function renderTimeline() {
+      const currentDay = state.days[state.currentDayIndex];
+      const listEl = document.getElementById('timelineList');
+      document.getElementById('timelineHeading').textContent = `${currentDay?.name || '當日'} 完整流程`;
+      document.getElementById('daySummaryBadge').textContent = `${currentDay?.sessions?.length || 0} 個時段`;
+
+      listEl.innerHTML = '';
+      if (!currentDay || !currentDay.sessions.length) {
+        listEl.innerHTML = '<div class="text-sm text-slate-500 py-4 text-center">尚無行程安排</div>';
+        return;
+      }
+
+      currentDay.sessions.forEach((s, idx) => {
+        const isActive = idx === state.currentSessionIndex;
+        const item = document.createElement('div');
+        item.className = `p-3 rounded-2xl border transition cursor-pointer flex items-center justify-between gap-3 ${
+          isActive
+            ? 'bg-amber-500/15 border-amber-400/40 text-amber-200'
+            : 'bg-slate-900/60 border-slate-800 text-slate-300 hover:bg-slate-800/60'
+        }`;
+        item.innerHTML = `
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-xs font-bold ${isActive ? 'text-amber-400' : 'text-slate-400'}">${s.start} - ${s.end}</span>
+              <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 border border-slate-700">${s.category || '通用'}</span>
+            </div>
+            <div class="font-semibold text-sm truncate mt-0.5 text-white">${s.title}</div>
+            <div class="text-xs text-slate-400 truncate">${s.location} · ${s.lead}</div>
+          </div>
+          ${isActive ? '<span class="shrink-0 w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>' : ''}
+        `;
+        item.onclick = () => {
+          state.currentSessionIndex = idx;
+          state.isRealTimeSync = false;
+          document.getElementById('realTimeSyncToggle').checked = false;
+          renderCurrentSession();
+        };
+        listEl.appendChild(item);
+      });
+    }
+
+    // 定時器迴圈 (每秒更新鐘錶與倒數)
+    setInterval(() => {
+      const now = new Date();
+      document.getElementById('liveClock').textContent = now.toTimeString().split(' ')[0];
+
+      if (state.isRealTimeSync) {
+        syncToCurrentTime();
+      }
+
+      const currentDay = state.days[state.currentDayIndex];
+      const session = currentDay?.sessions[state.currentSessionIndex];
+      if (!session) return;
+
+      const nowSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+      const [startH, startM] = session.start.split(':').map(Number);
+      const [endH, endM] = session.end.split(':').map(Number);
+      const startSec = startH * 3600 + startM * 60;
+      const endSec = endH * 3600 + endM * 60;
+      const totalSec = Math.max(1, endSec - startSec);
+
+      let remain = endSec - nowSec;
+      if (!state.isRealTimeSync) {
+        if (!state.isPaused && state.remainingSeconds > 0) {
+          state.remainingSeconds--;
+          remain = state.remainingSeconds;
+        } else if (state.remainingSeconds <= 0 && !state.isPaused) {
+          remain = 0;
+        }
+      } else {
+        state.remainingSeconds = remain;
+      }
+
+      if (remain <= 0) {
+        document.getElementById('countdownDisplay').textContent = "00:00";
+        document.getElementById('progressPercent').textContent = "100%";
+        document.getElementById('progressBar').style.width = "100%";
+      } else {
+        const m = Math.floor(remain / 60);
+        const s = remain % 60;
+        document.getElementById('countdownDisplay').textContent = 
+          `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+
+        const elapsedSec = totalSec - remain;
+        const pct = Math.min(100, Math.max(0, Math.round((elapsedSec / totalSec) * 100)));
+        document.getElementById('progressPercent').textContent = `${pct}%`;
+        document.getElementById('progressBar').style.width = `${pct}%`;
+
+        // 倒數到最後 10 秒提示音
+        if (remain === 10 || remain === 5 || remain === 3 || remain === 2 || remain === 1) {
+          playBeep(880, 0.15);
+        }
+      }
+    }, 1000);
+
+    // 編輯器相關邏輯
+    let editorTempData = null;
+    let editorActiveDay = 0;
+
+    function openEditor() {
+      editorTempData = JSON.parse(JSON.stringify({
+        campTitle: state.campTitle,
+        campDate: state.campDate,
+        pinCode: state.pinCode,
+        days: state.days
+      }));
+      editorActiveDay = state.currentDayIndex;
+
+      document.getElementById('editCampTitle').value = editorTempData.campTitle;
+      document.getElementById('editCampDate').value = editorTempData.campDate;
+      document.getElementById('editPinCode').value = editorTempData.pinCode;
+
+      renderEditorDayTabs();
+      renderEditorSessionList();
+      document.getElementById('editorModal').classList.remove('hidden');
+      document.getElementById('editorModal').classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function renderEditorDayTabs() {
+      const tabs = document.getElementById('editorDayTabs');
+      tabs.innerHTML = '';
+      editorTempData.days.forEach((day, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `px-3 py-1 rounded-xl text-xs font-semibold whitespace-nowrap transition ${
+          idx === editorActiveDay ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+        }`;
+        btn.textContent = day.name;
+        btn.onclick = () => {
+          editorActiveDay = idx;
+          renderEditorDayTabs();
+          renderEditorSessionList();
+        };
+        tabs.appendChild(btn);
+      });
+    }
+
+    function renderEditorSessionList() {
+      const container = document.getElementById('editorSessionList');
+      container.innerHTML = '';
+      const day = editorTempData.days[editorActiveDay];
+      if (!day) return;
+
+      day.sessions.forEach((s, idx) => {
+        const row = document.createElement('div');
+        row.className = "p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-2";
+        row.innerHTML = `
+          <div class="grid grid-cols-2 sm:grid-cols-6 gap-2">
+            <input type="time" value="${s.start}" class="session-start px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" />
+            <input type="time" value="${s.end}" class="session-end px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" />
+            <input type="text" value="${s.title}" placeholder="流程標題" class="session-title sm:col-span-2 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white font-semibold" />
+            <input type="text" value="${s.category}" placeholder="分類 (敬拜/活動)" class="session-category px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" />
+            <div class="flex items-center justify-end gap-1">
+              <button type="button" class="del-row-btn p-1.5 rounded-lg hover:bg-rose-500/20 text-rose-400 transition" title="刪除">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input type="text" value="${s.location}" placeholder="場地地點" class="session-location px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-300" />
+            <input type="text" value="${s.lead}" placeholder="負責人 / 團隊" class="session-lead px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-300" />
+            <input type="text" value="${s.note || ''}" placeholder="備註說明" class="session-note px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-300" />
+          </div>
+        `;
+
+        row.querySelector('.session-start').onchange = (e) => s.start = e.target.value;
+        row.querySelector('.session-end').onchange = (e) => s.end = e.target.value;
+        row.querySelector('.session-title').onchange = (e) => s.title = e.target.value;
+        row.querySelector('.session-category').onchange = (e) => s.category = e.target.value;
+        row.querySelector('.session-location').onchange = (e) => s.location = e.target.value;
+        row.querySelector('.session-lead').onchange = (e) => s.lead = e.target.value;
+        row.querySelector('.session-note').onchange = (e) => s.note = e.target.value;
+        row.querySelector('.del-row-btn').onclick = () => {
+          day.sessions.splice(idx, 1);
+          renderEditorSessionList();
+        };
+
+        container.appendChild(row);
+      });
+      lucide.createIcons();
+    }
+
+    // 事件監聽綁定
+    function initEvents() {
+      // 投影模式
+      const toggleProjection = () => {
+        state.isProjection = !state.isProjection;
+        document.body.classList.toggle('projection-mode', state.isProjection);
+        document.getElementById('exitProjectionBtn').classList.toggle('hidden', !state.isProjection);
+        if (state.isProjection) {
+          if (document.documentElement.requestFullscreen) {
+            document.documentElement.requestFullscreen().catch(() => {});
+          }
+        } else {
+          if (document.exitFullscreen) {
+            document.exitFullscreen().catch(() => {});
+          }
+        }
+      };
+      document.getElementById('projectionBtn').onclick = toggleProjection;
+      document.getElementById('exitProjectionBtn').onclick = toggleProjection;
+
+      // 提示音開關
+      document.getElementById('soundToggleBtn').onclick = () => {
+        state.isSoundEnabled = !state.isSoundEnabled;
+        document.getElementById('soundLabel').textContent = state.isSoundEnabled ? '提示音開' : '提示音關';
+        document.getElementById('soundIcon').setAttribute('data-lucide', state.isSoundEnabled ? 'volume-2' : 'volume-x');
+        lucide.createIcons();
+        if (state.isSoundEnabled) playBeep(520, 0.15);
+      };
+
+      // 通知開關
+      document.getElementById('notifyToggleBtn').onclick = () => {
+        if (!("Notification" in window)) {
+          alert("此瀏覽器不支援通知功能");
+          return;
+        }
+        if (Notification.permission !== "granted") {
+          Notification.requestPermission().then(permission => {
+            if (permission === "granted") {
+              state.isNotifyEnabled = true;
+              document.getElementById('notifyLabel').textContent = '活動通知開';
+              new Notification("通知已啟用", { body: "營會即時時刻表已成功連結！" });
+            }
+          });
+        } else {
+          state.isNotifyEnabled = !state.isNotifyEnabled;
+          document.getElementById('notifyLabel').textContent = state.isNotifyEnabled ? '活動通知開' : '活動通知關';
+        }
+      };
+
+      // 登入 Modal
+      const loginModal = document.getElementById('loginModal');
+      document.getElementById('openLoginBtn').onclick = () => {
+        loginModal.classList.remove('hidden');
+        loginModal.classList.add('flex');
+        document.getElementById('loginPinInput').value = '';
+        document.getElementById('loginErrorMsg').classList.add('hidden');
+      };
+      document.getElementById('closeLoginBtn').onclick = () => {
+        loginModal.classList.add('hidden');
+        loginModal.classList.remove('flex');
+      };
+      document.getElementById('submitLoginBtn').onclick = () => {
+        const pin = document.getElementById('loginPinInput').value;
+        if (pin === state.pinCode) {
+          state.isEditor = true;
+          document.body.classList.remove('viewer-mode');
+          document.body.classList.add('editor-mode');
+          document.getElementById('headerSubtitle').textContent = "營會即時看板（控台模式）· 具有完整流程編輯與跳段權限";
+          loginModal.classList.add('hidden');
+          loginModal.classList.remove('flex');
+        } else {
+          document.getElementById('loginErrorMsg').classList.remove('hidden');
+        }
+      };
+
+      // 鎖定回觀看模式
+      document.getElementById('lockViewerBtn').onclick = () => {
+        state.isEditor = false;
+        document.body.classList.remove('editor-mode');
+        document.body.classList.add('viewer-mode');
+        document.getElementById('headerSubtitle').textContent = "營會即時看板（觀看模式）· 流程與倒數自動同步";
+      };
+
+      // 複製觀看連結
+      document.getElementById('copyViewerLinkBtn').onclick = () => {
+        navigator.clipboard.writeText(window.location.href).then(() => {
+          alert("已複製觀看連結至剪貼簿！");
+        });
+      };
+
+      // 對時切換與手動操作
+      document.getElementById('realTimeSyncToggle').onchange = (e) => {
+        state.isRealTimeSync = e.target.checked;
+        if (state.isRealTimeSync) syncToCurrentTime();
+      };
+      document.getElementById('syncNowBtn').onclick = syncToCurrentTime;
+      document.getElementById('resetTimerBtn').onclick = () => {
+        state.isRealTimeSync = false;
+        document.getElementById('realTimeSyncToggle').checked = false;
+        renderCurrentSession();
+      };
+
+      // 上一個 / 下一個流程按鈕
+      document.getElementById('prevSessionBtn').onclick = () => {
+        if (state.currentSessionIndex > 0) {
+          state.currentSessionIndex--;
+          state.isRealTimeSync = false;
+          document.getElementById('realTimeSyncToggle').checked = false;
+          renderCurrentSession();
+        }
+      };
+      document.getElementById('nextSessionBtn').onclick = () => {
+        const currentDay = state.days[state.currentDayIndex];
+        if (state.currentSessionIndex < currentDay.sessions.length - 1) {
+          state.currentSessionIndex++;
+          state.isRealTimeSync = false;
+          document.getElementById('realTimeSyncToggle').checked = false;
+          renderCurrentSession();
+        }
+      };
+      document.getElementById('quickJumpNextBtn').onclick = () => {
+        document.getElementById('nextSessionBtn').click();
+      };
+
+      // 暫停計時
+      document.getElementById('pauseTimerBtn').onclick = () => {
+        state.isPaused = !state.isPaused;
+        state.isRealTimeSync = false;
+        document.getElementById('realTimeSyncToggle').checked = false;
+        document.getElementById('pauseLabel').textContent = state.isPaused ? '繼續' : '暫停';
+        document.getElementById('pauseIcon').setAttribute('data-lucide', state.isPaused ? 'play' : 'pause');
+        lucide.createIcons();
+      };
+
+      // 編輯器彈窗按鈕
+      document.getElementById('openEditorBtn').onclick = openEditor;
+      document.getElementById('quickAddSessionBtn').onclick = () => {
+        openEditor();
+        document.getElementById('editorAddSessionRowBtn').click();
+      };
+      document.getElementById('closeEditorBtn').onclick = () => {
+        document.getElementById('editorModal').classList.add('hidden');
+        document.getElementById('editorModal').classList.remove('flex');
+      };
+      document.getElementById('cancelEditorBtn').onclick = () => {
+        document.getElementById('closeEditorBtn').click();
+      };
+      document.getElementById('setTodayDateBtn').onclick = () => {
+        document.getElementById('editCampDate').value = new Date().toISOString().split('T')[0];
+      };
+      document.getElementById('editorAddDayBtn').onclick = () => {
+        const num = editorTempData.days.length + 1;
+        editorTempData.days.push({
+          name: `Day ${num}`,
+          sessions: [{ start: "09:00", end: "10:00", title: "新流程", category: "通用", location: "主堂", lead: "負責人", note: "" }]
+        });
+        editorActiveDay = editorTempData.days.length - 1;
+        renderEditorDayTabs();
+        renderEditorSessionList();
+      };
+      document.getElementById('editorAddSessionRowBtn').onclick = () => {
+        editorTempData.days[editorActiveDay].sessions.push({
+          start: "12:00", end: "13:00", title: "新增流程項目", category: "活動", location: "會場", lead: "同工", note: ""
+        });
+        renderEditorSessionList();
+      };
+      document.getElementById('editorResetDefaultBtn').onclick = () => {
+        if (confirm("確定要將所有時程表還原至初始範例嗎？")) {
+          editorTempData = JSON.parse(JSON.stringify(DEFAULT_DATA));
+          renderEditorDayTabs();
+          renderEditorSessionList();
+        }
+      };
+      document.getElementById('saveEditorBtn').onclick = () => {
+        state.campTitle = document.getElementById('editCampTitle').value.trim() || state.campTitle;
+        state.campDate = document.getElementById('editCampDate').value;
+        state.pinCode = document.getElementById('editPinCode').value.trim() || state.pinCode;
+        state.days = editorTempData.days;
+
+        saveState();
+        renderDayTabs();
+        renderCurrentSession();
+        renderTimeline();
+        document.getElementById('closeEditorBtn').click();
+      };
+
+      // 鍵盤捷徑 (F 鍵投影模式, ESC 離開)
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'f' || e.key === 'F') {
+          if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+          toggleProjection();
+        }
+        if (e.key === 'Escape' && state.isProjection) {
+          toggleProjection();
+        }
+      });
+    }
+
+    // 初始化啟動
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      renderDayTabs();
+      syncToCurrentTime();
+      renderCurrentSession();
+      renderTimeline();
+      initEvents();
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>
